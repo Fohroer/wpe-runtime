@@ -1,0 +1,123 @@
+#!/bin/sh
+# Blockstorm WPE launcher (runs inside the runtime rootfs, used both from a
+# chroot and in env mode with BLOCKSTORM_WPE_ROOTFS pointing to the rootfs).
+# Starts Weston (DRM/GBM by default, FBDEV fallback) and Cog/FDO for the game URL.
+set -eu
+
+ROOTFS="${BLOCKSTORM_WPE_ROOTFS:-/}"
+URL="${1:-${BLOCKSTORM_WPE_URL:-http://127.0.0.1:8000/?port=1}}"
+BACKEND="${BLOCKSTORM_WPE_BACKEND:-drm}"          # drm | fbdev | none (reuse WAYLAND_DISPLAY)
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/blockstorm-wpe-$(id -u)}"
+WESTON_BIN="${BLOCKSTORM_WPE_WESTON_BIN:-$ROOTFS/usr/bin/weston}"
+COG_BIN="${BLOCKSTORM_WPE_COG_BIN:-$ROOTFS/usr/bin/cog}"
+
+mkdir -p "$RUNTIME_DIR"
+chmod 700 "$RUNTIME_DIR" 2>/dev/null || true
+
+export XDG_RUNTIME_DIR="$RUNTIME_DIR"
+export PATH="$ROOTFS/usr/bin:$ROOTFS/usr/sbin:$ROOTFS/bin:$ROOTFS/sbin:$PATH"
+
+# Vendor Mali (if staged in /opt/mali by the outer launcher) must win over Mesa.
+LIBS="$ROOTFS/usr/lib:$ROOTFS/lib"
+[ -d "$ROOTFS/opt/mali" ] && LIBS="$ROOTFS/opt/mali:$LIBS"
+export LD_LIBRARY_PATH="$LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GST_PLUGIN_PATH="$ROOTFS/usr/lib/gstreamer-1.0"
+export GST_PLUGIN_SYSTEM_PATH="$ROOTFS/usr/lib/gstreamer-1.0"
+export GST_REGISTRY="$RUNTIME_DIR/gstreamer-registry.bin"
+[ -d "$ROOTFS/usr/libexec/wpe-webkit-1.0" ] && export WEBKIT_EXEC_PATH="$ROOTFS/usr/libexec/wpe-webkit-1.0"
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
+export XDG_DATA_DIRS="$ROOTFS/usr/share:/usr/share"
+export XDG_CONFIG_DIRS="$ROOTFS/etc/xdg:/etc/xdg"
+export COG_PLATFORM="${BLOCKSTORM_WPE_COG_PLATFORM:-fdo}"
+# Silence unnecessary Mesa debug output; harmless when Mesa is shadowed.
+export LIBGL_DEBUG="${LIBGL_DEBUG:-quiet}"
+
+if [ "${1:-}" = "--check" ]; then
+  echo "rootfs=$ROOTFS"
+  echo "weston=$WESTON_BIN ($([ -x "$WESTON_BIN" ] && echo ok || echo missing))"
+  echo "cog=$COG_BIN ($([ -x "$COG_BIN" ] && echo ok || echo missing))"
+  echo "mali=$([ -d "$ROOTFS/opt/mali" ] && ls "$ROOTFS/opt/mali" | tr '\n' ' ' || echo none)"
+  echo "backend=$BACKEND url=$URL"
+  exit 0
+fi
+
+[ -x "$COG_BIN" ] || { echo "[blockstorm-wpe] cog not found: $COG_BIN" >&2; exit 127; }
+
+WESTON_PID=""
+COG_PID=""
+cleanup() {
+  [ -n "$COG_PID" ] && kill "$COG_PID" 2>/dev/null || true
+  [ -n "$WESTON_PID" ] && kill "$WESTON_PID" 2>/dev/null || true
+  [ -n "$COG_PID" ] && wait "$COG_PID" 2>/dev/null || true
+  [ -n "$WESTON_PID" ] && wait "$WESTON_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# libinput on Weston uses udev; start eudev inside the chroot if no udevd runs.
+if [ "$(id -u)" = 0 ] && [ ! -S /run/udev/control ] && command -v udevd >/dev/null 2>&1; then
+  mkdir -p /run/udev
+  udevd --daemon 2>/dev/null || true
+fi
+
+if [ "$BACKEND" != "none" ] && { [ -z "${WAYLAND_DISPLAY:-}" ] || [ "${BLOCKSTORM_WPE_START_WESTON:-0}" = 1 ]; }; then
+  [ -x "$WESTON_BIN" ] || { echo "[blockstorm-wpe] weston not found: $WESTON_BIN" >&2; exit 127; }
+  if [ "$BACKEND" = "fbdev" ]; then
+    WESTON_BACKEND="fbdev-backend.so"
+  else
+    WESTON_BACKEND="drm-backend.so"
+  fi
+  WESTON_SHELL="${BLOCKSTORM_WPE_WESTON_SHELL:-kiosk-shell.so}"
+  WAYLAND_DISPLAY="wayland-blockstorm-$$"
+  export WAYLAND_DISPLAY
+  CONF="$RUNTIME_DIR/weston-blockstorm.ini"
+  cat > "$CONF" <<EOF
+[core]
+backend=$WESTON_BACKEND
+shell=$WESTON_SHELL
+idle-time=0
+xwayland=false
+[shell]
+locking=false
+panel-position=none
+background-color=0xff000000
+EOF
+  echo "[blockstorm-wpe] starting weston ($WESTON_BACKEND, shell=$WESTON_SHELL)" >&2
+  "$WESTON_BIN" --config="$CONF" --socket="$WAYLAND_DISPLAY" \
+    --log="$RUNTIME_DIR/weston.log" >"$RUNTIME_DIR/weston.out" 2>&1 &
+  WESTON_PID=$!
+  i=0
+  while [ "$i" -lt 15 ]; do
+    [ -S "$RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break
+    kill -0 "$WESTON_PID" 2>/dev/null || {
+      echo "[blockstorm-wpe] weston exited early; log:" >&2
+      tail -n 40 "$RUNTIME_DIR/weston.log" "$RUNTIME_DIR/weston.out" 2>/dev/null >&2 || true
+      exit 1
+    }
+    i=$((i + 1))
+    sleep 1
+  done
+  if [ ! -S "$RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+    echo "[blockstorm-wpe] weston did not create Wayland socket in 15s" >&2
+    tail -n 40 "$RUNTIME_DIR/weston.log" 2>/dev/null >&2 || true
+    exit 1
+  fi
+fi
+
+echo "[blockstorm-wpe] backend=${BACKEND} wayland=${WAYLAND_DISPLAY:-none} url=$URL" >&2
+COG_LOG="$RUNTIME_DIR/cog.log"
+# shellcheck disable=SC2086
+"$COG_BIN" --platform="${BLOCKSTORM_WPE_COG_PLATFORM:-fdo}" ${BLOCKSTORM_WPE_COG_ARGS:-} "$URL" \
+  >"$COG_LOG" 2>&1 &
+COG_PID=$!
+set +e
+wait "$COG_PID"
+RC=$?
+set -e
+COG_PID=""
+if [ "$RC" -ne 0 ]; then
+  echo "[blockstorm-wpe] cog exited with $RC; last log lines:" >&2
+  tail -n 40 "$COG_LOG" 2>/dev/null >&2 || true
+fi
+exit "$RC"

@@ -1,0 +1,90 @@
+name: Build WPE runtime (aarch64, glibc 2.30)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'runtime-*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Native ARM64 GitHub-hosted runner: free for public repositories.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /usr/local/share/chromium /usr/share/swift \
+            /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo docker image prune -af 2>/dev/null || true
+          df -h /
+
+      - name: Cache Buildroot downloads
+        uses: actions/cache@v4
+        with:
+          path: port/wpe-runtime/dl
+          key: br-dl-${{ runner.arch }}-2020.02.12-${{ hashFiles('port/wpe-runtime/br2-external/configs/blockstorm_wpe_aarch64_defconfig') }}
+          restore-keys: br-dl-${{ runner.arch }}-2020.02.12-
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: port/wpe-runtime/ccache
+          key: br-ccache-${{ runner.arch }}-2020.02.12-${{ github.run_id }}
+          restore-keys: br-ccache-${{ runner.arch }}-2020.02.12-
+
+      - name: Build in Ubuntu 20.04 container
+        env:
+          JOBS: 4
+        run: |
+          set -euo pipefail
+          HOST_UID="$(id -u)"
+          HOST_GID="$(id -g)"
+          docker run --rm \
+            -v "$PWD:$PWD" -w "$PWD" \
+            -e HOST_UID="$HOST_UID" -e HOST_GID="$HOST_GID" \
+            -e JOBS="$JOBS" \
+            -e BUILDROOT_VERSION=2020.02.12 \
+            ubuntu:20.04 bash -lc '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential git wget curl cpio unzip rsync bc file patch \
+                bison flex gettext gawk which perl \
+                libncurses-dev libssl-dev libgmp-dev libmpc-dev libmpfr-dev \
+                python3 python3-setuptools texinfo ca-certificates \
+                xz-utils tar gzip bzip2 coreutils ccache
+              ./port/wpe-runtime/scripts/build.sh
+              chown -R "$HOST_UID:$HOST_GID" dl ccache dist work
+            '
+
+      - name: Show artifacts
+        run: |
+          ls -lh port/wpe-runtime/dist/
+          cat port/wpe-runtime/dist/*.sha256
+          {
+            echo "### Blockstorm WPE runtime"
+            echo '```'
+            cat port/wpe-runtime/dist/*.sha256
+            echo '```'
+            du -h port/wpe-runtime/dist/*.tar.gz
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload runtime artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blockstorm-wpe-runtime-aarch64
+          path: |
+            port/wpe-runtime/dist/*.tar.gz
+            port/wpe-runtime/dist/*.sha256
+          if-no-files-found: error
+          retention-days: 30

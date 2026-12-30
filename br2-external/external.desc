@@ -1,0 +1,2 @@
+name: BLOCKSTORM_WPE
+desc: Blockstorm WPE runtime (aarch64, glibc 2.30, WPE WebKit, Cog, Weston, GStreamer)

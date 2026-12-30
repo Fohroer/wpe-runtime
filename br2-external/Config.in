@@ -1,0 +1,4 @@
+# Blockstorm WPE runtime external tree.
+# All packages come from stock Buildroot 2020.02.x; this tree only carries
+# the defconfig and the rootfs overlay with the launcher.
+comment "Blockstorm WPE runtime (stock Buildroot 2020.02.x packages)"

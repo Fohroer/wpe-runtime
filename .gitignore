@@ -1,0 +1,11 @@
+# Buildroot work dirs and downloads (large, never commit)
+/work/
+/dl/
+/ccache/
+/dist/
+/build.log
+*.part
+
+# Editor/OS noise
+*~
+.DS_Store
