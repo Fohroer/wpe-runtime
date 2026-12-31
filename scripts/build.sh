@@ -14,6 +14,12 @@
 #   DIST_DIR              Output artifacts (default ./dist)
 set -euo pipefail
 
+# Buildroot host packages (e.g. host-tar 1.29 configure) refuse to run as root
+# unless this is set; in CI the build runs inside an Ubuntu 20.04 container as root.
+if [ "$(id -u)" = "0" ]; then
+  export FORCE_UNSAFE_CONFIGURE=1
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXTERNAL="$ROOT/br2-external"
 VERSION="${BUILDROOT_VERSION:-2020.02.12}"
