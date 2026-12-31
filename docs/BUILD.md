@@ -33,7 +33,7 @@ Workflow `.github/workflows/build.yml`:
   Docker-образы;
 - сборка идёт в `ubuntu:20.04` (старые host-инструменты, чтобы не ловить
   несовместимость Buildroot 2020.02 с GCC 13/make 4.3/Python 3.12 Ubuntu 24.04);
-- кэшируются `port/wpe-runtime/dl` (исходники) и `port/wpe-runtime/ccache`;
+- кэшируются `dl/` (исходники) и `ccache/` в корне репозитория;
 - `timeout-minutes: 360` (лимит GitHub — 6 часов);
 - на выходе artifact `blockstorm-wpe-runtime-aarch64` с `*.tar.gz` и `.sha256`.
 

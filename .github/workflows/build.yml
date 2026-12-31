@@ -30,14 +30,14 @@ jobs:
       - name: Cache Buildroot downloads
         uses: actions/cache@v4
         with:
-          path: port/wpe-runtime/dl
-          key: br-dl-${{ runner.arch }}-2020.02.12-${{ hashFiles('port/wpe-runtime/br2-external/configs/blockstorm_wpe_aarch64_defconfig') }}
+          path: dl
+          key: br-dl-${{ runner.arch }}-2020.02.12-${{ hashFiles('br2-external/configs/blockstorm_wpe_aarch64_defconfig') }}
           restore-keys: br-dl-${{ runner.arch }}-2020.02.12-
 
       - name: Cache ccache
         uses: actions/cache@v4
         with:
-          path: port/wpe-runtime/ccache
+          path: ccache
           key: br-ccache-${{ runner.arch }}-2020.02.12-${{ github.run_id }}
           restore-keys: br-ccache-${{ runner.arch }}-2020.02.12-
 
@@ -59,24 +59,24 @@ jobs:
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential git wget curl cpio unzip rsync bc file patch \
-                bison flex gettext gawk which perl \
+                bison flex gettext gawk perl \
                 libncurses-dev libssl-dev libgmp-dev libmpc-dev libmpfr-dev \
                 python3 python3-setuptools texinfo ca-certificates \
                 xz-utils tar gzip bzip2 coreutils ccache
-              ./port/wpe-runtime/scripts/build.sh
+              ./scripts/build.sh
               chown -R "$HOST_UID:$HOST_GID" dl ccache dist work
             '
 
       - name: Show artifacts
         run: |
-          ls -lh port/wpe-runtime/dist/
-          cat port/wpe-runtime/dist/*.sha256
+          ls -lh dist/
+          cat dist/*.sha256
           {
             echo "### Blockstorm WPE runtime"
             echo '```'
-            cat port/wpe-runtime/dist/*.sha256
+            cat dist/*.sha256
             echo '```'
-            du -h port/wpe-runtime/dist/*.tar.gz
+            du -h dist/*.tar.gz
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload runtime artifact
@@ -84,7 +84,7 @@ jobs:
         with:
           name: blockstorm-wpe-runtime-aarch64
           path: |
-            port/wpe-runtime/dist/*.tar.gz
-            port/wpe-runtime/dist/*.sha256
+            dist/*.tar.gz
+            dist/*.sha256
           if-no-files-found: error
           retention-days: 30

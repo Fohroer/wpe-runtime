@@ -36,10 +36,12 @@ docs/BUILD.md               # подробная инструкция и диа�
 ## Быстрый старт (GitHub Actions)
 
 1. Создать **публичный** репозиторий на GitHub и залить туда содержимое этого
-   каталога (он самодостаточен, `.gitignore` уже исключает `work/ dl/ ccache/ dist/`):
+   каталога **в корень репозитория** (он самодостаточен, `.gitignore` уже
+   исключает `work/ dl/ ccache/ dist/`; папка `port/wpe-runtime/` в репозитории
+   не нужна):
 
    ```bash
-   cd port/wpe-runtime
+   # находясь в каталоге port/wpe-runtime
    git init -b main
    git add .
    git commit -m "Initial WPE runtime build setup"
