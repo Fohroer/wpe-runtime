@@ -52,6 +52,7 @@ jobs:
             -v "$PWD:$PWD" -w "$PWD" \
             -e HOST_UID="$HOST_UID" -e HOST_GID="$HOST_GID" \
             -e JOBS="$JOBS" \
+            -e FORCE_UNSAFE_CONFIGURE=1 \
             -e BUILDROOT_VERSION=2020.02.12 \
             ubuntu:20.04 bash -lc '
               set -euo pipefail
