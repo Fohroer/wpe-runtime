@@ -26,7 +26,9 @@ JOBS="${JOBS:-$(nproc)}"
 CONFIGURE_ONLY=0
 [ "${1:-}" = "--configure-only" ] && CONFIGURE_ONLY=1
 
-# Known sha256 of the official Buildroot release tarball.
+# Known sha256 of the GitHub archive tarball for the tag (primary URL below).
+# The official buildroot.org release tarball is a different file and has its
+# own hash, so it is only used as a fallback with an explicit BUILDROOT_SHA256.
 case "$VERSION" in
   2020.02.12) DEFAULT_SHA256="c2fedeaa0ab7a758aa8d6bd62aefd22af37d566fa03926fcb11ab7789888a34a" ;;
   *) DEFAULT_SHA256="" ;;
@@ -39,18 +41,19 @@ if [ ! -f "$BR_DIR/Makefile" ]; then
   mkdir -p "$DL_DIR" "$WORK"
   if [ ! -f "$TARBALL" ]; then
     echo "== Downloading Buildroot $VERSION =="
-    URL1="https://buildroot.org/downloads/buildroot-$VERSION.tar.gz"
-    URL2="https://github.com/buildroot/buildroot/archive/refs/tags/$VERSION.tar.gz"
-    if ! curl -fL --retry 3 --connect-timeout 20 -o "$TARBALL.part" "$URL1"; then
-      echo "Primary URL failed, trying GitHub archive..."
-      curl -fL --retry 3 --connect-timeout 20 -o "$TARBALL.part" "$URL2"
-      # The GitHub archive tarball has a different hash; only check it when
-      # the caller explicitly supplied BUILDROOT_SHA256.
-      if [ -n "${BUILDROOT_SHA256:-}" ] && [ -z "${DEFAULT_SHA256:-}" ]; then :; fi
+    URL1="https://github.com/buildroot/buildroot/archive/refs/tags/$VERSION.tar.gz"
+    URL2="https://buildroot.org/downloads/buildroot-$VERSION.tar.gz"
+    if curl -fL --retry 3 --connect-timeout 20 -o "$TARBALL.part" "$URL1"; then
+      EXPECTED_SHA256="${BUILDROOT_SHA256:-$DEFAULT_SHA256}"
+    else
+      echo "GitHub archive failed, trying buildroot.org release tarball..."
+      rm -f "$TARBALL.part"
+      curl -fL --retry 3 --retry-all-errors --connect-timeout 20 -o "$TARBALL.part" "$URL2"
+      # Official release tarball differs from the GitHub archive: only verify
+      # it when the caller explicitly supplied its BUILDROOT_SHA256.
       EXPECTED_SHA256="${BUILDROOT_SHA256:-}"
-      if [ -z "$EXPECTED_SHA256" ] && [ "$VERSION" = "2020.02.12" ]; then
-        EXPECTED_SHA256=""
-        echo "WARN: GitHub archive used; skipping official release hash check" >&2
+      if [ -z "$EXPECTED_SHA256" ]; then
+        echo "WARN: buildroot.org tarball used; skipping hash check (set BUILDROOT_SHA256 to verify)" >&2
       fi
     fi
     mv "$TARBALL.part" "$TARBALL"
