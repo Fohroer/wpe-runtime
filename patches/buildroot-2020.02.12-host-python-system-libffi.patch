@@ -1,0 +1,30 @@
+Use the system libffi for host-python 2.7.18 (Buildroot 2020.02.12).
+
+Python 2.7.18 bundles an outdated libffi copy whose aarch64 assembly does not
+build against modern host headers/toolchains (missing AARCH64_FFI_WITH_V_BIT /
+AARCH64_CALL_CONTEXT_SIZE defines), which breaks the WPE WebKit build on the
+native aarch64 GitHub Actions runner. Buildroot already depends on host-libffi
+for host-python3, so switch host-python to it as well.
+
+Backported from Buildroot commit b31f7bc9587170855cd99769db87a5fb32b6724b
+("python: use system libffi for host-python").
+
+--- a/package/python/python.mk
++++ b/package/python/python.mk
+@@ -24,6 +24,7 @@ HOST_PYTHON_CONF_OPTS += \
+ 	--disable-sqlite3 \
+ 	--disable-tk \
+ 	--with-expat=system \
++	--with-system-ffi \
+ 	--disable-curses \
+ 	--disable-codecs-cjk \
+ 	--disable-nis \
+@@ -54,7 +55,7 @@ HOST_PYTHON_MAKE = $(MAKE1)
+ 
+ PYTHON_DEPENDENCIES = host-python libffi $(TARGET_NLS_DEPENDENCIES)
+ 
+-HOST_PYTHON_DEPENDENCIES = host-expat host-zlib
++HOST_PYTHON_DEPENDENCIES = host-expat host-libffi host-zlib
+ 
+ ifeq ($(BR2_PACKAGE_HOST_PYTHON_SSL),y)
+ HOST_PYTHON_DEPENDENCIES += host-openssl
