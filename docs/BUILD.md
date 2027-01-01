@@ -33,7 +33,14 @@ Workflow `.github/workflows/build.yml`:
   Docker-образы;
 - сборка идёт в `ubuntu:20.04` (старые host-инструменты, чтобы не ловить
   несовместимость Buildroot 2020.02 с GCC 13/make 4.3/Python 3.12 Ubuntu 24.04);
-- кэшируются `dl/` (исходники) и `ccache/` в корне репозитория;
+- кэшируются `dl/` (исходники) и `ccache/` в корне репозитория; явные шаги
+  `actions/cache/save` с `if: always()` сохраняют их даже после падения сборки;
+- `scripts/build.sh` перед сборкой применяет
+  `patches/buildroot-2020.02.12-host-python-system-libffi.patch`: в Buildroot
+  2020.02.12 host-python 2.7 несёт старый libffi, который не собирается на
+  aarch64-хосте (`AARCH64_FFI_WITH_V_BIT`/`AARCH64_CALL_CONTEXT_SIZE`). Патч
+  переключает host-python на пакет `host-libffi` (бэкпорт коммита Buildroot
+  `b31f7bc9587170855cd99769db87a5fb32b6724b`, как уже сделано для host-python3);
 - `timeout-minutes: 360` (лимит GitHub — 6 часов);
 - на выходе artifact `blockstorm-wpe-runtime-aarch64` с `*.tar.gz` и `.sha256`.
 
