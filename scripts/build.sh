@@ -72,6 +72,18 @@ if [ ! -f "$BR_DIR/Makefile" ]; then
   [ -f "$BR_DIR/Makefile" ] || BR_DIR="$WORK/buildroot-$VERSION"
 fi
 
+# Buildroot 2020.02.12's host-python 2.7 bundles an old libffi that fails to
+# build on aarch64 hosts (missing AARCH64_FFI_WITH_V_BIT / CALL_CONTEXT_SIZE).
+# Switch it to the host-libffi package (same as host-python3 and the upstream
+# Buildroot fix b31f7bc9587170855cd99769db87a5fb32b6724b).
+HOST_PYTHON_MK="$BR_DIR/package/python/python.mk"
+HOST_PYTHON_PATCH="$ROOT/patches/buildroot-2020.02.12-host-python-system-libffi.patch"
+if [ -f "$HOST_PYTHON_MK" ] && [ -f "$HOST_PYTHON_PATCH" ] \
+   && ! grep -q 'HOST_PYTHON_DEPENDENCIES = host-expat host-libffi host-zlib' "$HOST_PYTHON_MK"; then
+  echo "== Patching Buildroot: use system libffi for host-python =="
+  patch -p1 -d "$BR_DIR" < "$HOST_PYTHON_PATCH"
+fi
+
 mkdir -p "$BUILD_OUT" "$DL_DIR" "$CCACHE_DIR" "$DIST_DIR"
 MAKE_ARGS=(
   -C "$BR_DIR"
