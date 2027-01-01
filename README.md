@@ -57,7 +57,8 @@ README.ru.md                # Russian README
    only needs `contents: read` permission.
 3. Open **Actions → Build WPE runtime (aarch64, glibc 2.30) → Run workflow**.
    A cold build on 4 vCPU / 16 GB RAM takes roughly **2–4 hours**; the job limit
-   is 6 hours. `dl/` and `ccache/` are cached, so subsequent builds are faster.
+   is 6 hours. `dl/` and `ccache/` are cached (also after a failed build), so
+   subsequent builds are faster.
 4. Download the finished archive from the `blockstorm-wpe-runtime-aarch64`
    artifact: `blockstorm-wpe-runtime-aarch64-<date>.tar.gz` + `.sha256`.
 
