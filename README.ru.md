@@ -56,7 +56,8 @@ docs/BUILD.md               # подробная инструкция и диа�
    только `contents: read`.
 3. Вкладка **Actions → Build WPE runtime (aarch64, glibc 2.30) → Run workflow**.
    Холодная сборка на 4 vCPU/16 ГБ RAM: ориентировочно **2–4 часа**, лимит job —
-   6 часов. Кэшируются `dl/` и `ccache/`; повторные сборки быстрее.
+   6 часов. Кэшируются `dl/` и `ccache/` (в том числе после упавшей сборки);
+   повторные сборки быстрее.
 4. Готовый архив скачивается из артефакта `blockstorm-wpe-runtime-aarch64`:
    `blockstorm-wpe-runtime-aarch64-<дата>.tar.gz` + `.sha256`.
 
