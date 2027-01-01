@@ -27,15 +27,17 @@ jobs:
           sudo docker image prune -af 2>/dev/null || true
           df -h /
 
-      - name: Cache Buildroot downloads
-        uses: actions/cache@v4
+      - name: Restore Buildroot downloads
+        id: cache-dl
+        uses: actions/cache/restore@v4
         with:
           path: dl
           key: br-dl-${{ runner.arch }}-2020.02.12-${{ hashFiles('br2-external/configs/blockstorm_wpe_aarch64_defconfig') }}
           restore-keys: br-dl-${{ runner.arch }}-2020.02.12-
 
-      - name: Cache ccache
-        uses: actions/cache@v4
+      - name: Restore ccache
+        id: cache-ccache
+        uses: actions/cache/restore@v4
         with:
           path: ccache
           key: br-ccache-${{ runner.arch }}-2020.02.12-${{ github.run_id }}
@@ -67,6 +69,24 @@ jobs:
               ./scripts/build.sh
               chown -R "$HOST_UID:$HOST_GID" dl ccache dist work
             '
+
+      # Save caches even when the build fails so the next attempt does not
+      # start from a cold tree (actions/cache post-step only runs on success).
+      - name: Save Buildroot downloads
+        if: always() && steps.cache-dl.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: dl
+          key: br-dl-${{ runner.arch }}-2020.02.12-${{ hashFiles('br2-external/configs/blockstorm_wpe_aarch64_defconfig') }}
+
+      - name: Save ccache
+        if: always() && steps.cache-ccache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ccache
+          key: br-ccache-${{ runner.arch }}-2020.02.12-${{ github.run_id }}
 
       - name: Show artifacts
         run: |
